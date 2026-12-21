@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SNA Grup 4 — Türkçe Rap &amp; Pop Ağ Analizi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>SNA Grup 4 — İşaretli Sosyal Ağ Analizi</h1>
+          <p class="subtitle">150 Sanatçı · Düet (+), Diss (−) ve Birleşik Ağ Görselleştirmesi</p>
+        </div>
+      </div>
+
+      <div class="view-tabs" role="tablist" aria-label="Ağ Görünümleri">
+        <button class="tab-btn active" data-network="birlesik">Birleşik İşaretli Ağ</button>
+        <button class="tab-btn" data-network="duet">Düet Ağı (+)</button>
+        <button class="tab-btn" data-network="diss">Diss Ağı (−)</button>
+      </div>
+
+      <div class="search-box">
+        <input type="text" id="artistSearch" list="artistList" placeholder="Sanatçı ara (örn. Ceza, Ezhel)..." />
+        <datalist id="artistList"></datalist>
+        <button id="clearFocusBtn" class="btn-secondary" title="Seçimi ve alt ağı temizle">Sıfırla</button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="main-grid">
+      <!-- Left Sidebar: Alt Ayırma Yöntemleri -->
+      <aside class="sidebar left-panel">
+        <section class="panel-card">
+          <h2>Alt Ayırma Yöntemleri</h2>
+
+          <div class="control-group">
+            <label for="genreFilter">1. Tür Ayrımı (Genre)</label>
+            <select id="genreFilter">
+              <option value="all">Tümü (Rap + Pop)</option>
+              <option value="rap">Sadece Rap</option>
+              <option value="pop">Sadece Pop</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="communityFilter">2. Louvain Topluluğu</label>
+            <select id="communityFilter">
+              <option value="all">Tüm Topluluklar</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="edgeSignFilter">3. Kenar İşareti (Sign)</label>
+            <select id="edgeSignFilter">
+              <option value="all">Tümü (Pozitif + Negatif)</option>
+              <option value="1">Sadece Düet (+1)</option>
+              <option value="-1">Sadece Diss (−1)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="minDegree">4. Minimum Derece Eşiği: <span id="minDegreeVal">0</span></label>
+            <input type="range" id="minDegree" min="0" max="35" value="0" />
+          </div>
+
+          <div class="control-group">
+            <label for="egoMode">5. Ego Ağı (Seçili Sanatçı)</label>
+            <select id="egoMode">
+              <option value="off">Kapalı (Tüm Ağ)</option>
+              <option value="1">1-Hop Komşuluk</option>
+              <option value="2">2-Hop Komşuluk</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="hideIsolated">
+              <input type="checkbox" id="hideIsolated" /> İzole Düğümleri Gizle
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-card">
+          <h2>Yerleşim (Layout)</h2>
+          <div class="layout-buttons">
+            <button class="btn-layout active" data-layout="preset">Gephi Konumu</button>
+            <button class="btn-layout" data-layout="cose">Force-Directed</button>
+            <button class="btn-layout" data-layout="circle">Dairesel</button>
+            <button class="btn-layout" data-layout="concentric">PageRank Odaklı</button>
+          </div>
+        </section>
+
+        <section class="panel-card stats-card">
+          <h2>Aktif Görünüm Özeti</h2>
+          <div class="stat-row"><span>Görünen Düğüm:</span><strong id="visNodes">150</strong></div>
+          <div class="stat-row"><span>Görünen Kenar:</span><strong id="visEdges">1491</strong></div>
+          <div class="stat-row"><span>Pozitif (Düet):</span><strong id="visPos" class="pos-text">0</strong></div>
+          <div class="stat-row"><span>Negatif (Diss):</span><strong id="visNeg" class="neg-text">0</strong></div>
+        </section>
+      </aside>
+
+      <!-- Center: Graph Canvas -->
+      <main class="graph-container">
+        <div id="cy"></div>
+        <div class="legend">
+          <span class="legend-item"><i class="dot rap"></i> Rap</span>
+          <span class="legend-item"><i class="dot pop"></i> Pop</span>
+          <span class="legend-item"><i class="line pos"></i> Düet (+)</span>
+          <span class="legend-item"><i class="line neg"></i> Diss (−)</span>
+        </div>
+        <div class="zoom-controls">
+          <button id="zoomInBtn" title="Yakınlaştır">+</button>
+          <button id="zoomOutBtn" title="Uzaklaştır">−</button>
+          <button id="fitBtn" title="Ekrana Sığdır">⤢</button>
+        </div>
+      </main>
+
+      <!-- Right Sidebar: Node Inspector & Triad Summary -->
+      <aside class="sidebar right-panel">
+        <section class="panel-card" id="inspectorCard">
+          <h2>Sanatçı Detayı</h2>
+          <div id="inspectorEmpty" class="empty-state">
+            Bir sanatçıya tıklayın veya yukarıdan arayın. Metriklerini, komşularını ve ego ağını inceleyebilirsiniz.
+          </div>
+          <div id="inspectorBody" class="hidden">
+            <div class="artist-header">
+              <h3 id="insName">-</h3>
+              <span id="insGenre" class="badge">-</span>
+            </div>
+            <div class="metrics-grid">
+              <div class="metric-box"><span>Derece</span><strong id="insDegree">-</strong></div>
+              <div class="metric-box"><span>PageRank</span><strong id="insPageRank">-</strong></div>
+              <div class="metric-box"><span>Topluluk</span><strong id="insComm">-</strong></div>
+              <div class="metric-box"><span>Net Derece</span><strong id="insNet">-</strong></div>
+              <div class="metric-box"><span>Diss Out</span><strong id="insDissOut" class="neg-text">-</strong></div>
+              <div class="metric-box"><span>Diss In</span><strong id="insDissIn" class="neg-text">-</strong></div>
+              <div class="metric-box"><span>Arasındalık</span><strong id="insBetw">-</strong></div>
+              <div class="metric-box"><span>Kümelenme</span><strong id="insClust">-</strong></div>
+            </div>
+            <button id="isolateEgoBtn" class="btn-primary full-width">Bu Sanatçının Ego Ağını Ayır</button>
+            <h4>Bağlantılar (<span id="insNeighborCount">0</span>)</h4>
+            <ul id="insNeighbors" class="neighbor-list"></ul>
+          </div>
+        </section>
+
+        <section class="panel-card">
+          <h2>Üçlü (Triad) Dengesi</h2>
+          <div id="triadStats" class="triad-list"></div>
+        </section>
+
+        <section class="panel-card">
+          <h2>Global Ağ Özeti</h2>
+          <div id="globalStats" class="triad-list"></div>
+        </section>
+
+        <section class="panel-card">
+          <h2>Top 10 PageRank</h2>
+          <ol id="topPageRank" class="top-list"></ol>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

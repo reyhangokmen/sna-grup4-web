@@ -1,0 +1,379 @@
+let rawData = null;
+let cy = null;
+let currentNetwork = 'birlesik';
+let currentLayout = 'preset';
+let selectedNodeId = null;
+
+const COMMUNITY_COLORS = [
+  '#38bdf8', '#f472b6', '#a78bfa', '#34d399',
+  '#fbbf24', '#fb7185', '#60a5fa', '#2dd4bf', '#c084fc'
+];
+
+async function init() {
+  const res = await fetch('data.json');
+  rawData = await res.json();
+
+  populateSearchAndCommunities();
+  renderTriads();
+  renderGlobalAndTop10();
+  buildGraph(currentNetwork);
+  bindEvents();
+}
+
+function populateSearchAndCommunities() {
+  const datalist = document.getElementById('artistList');
+  const commSelect = document.getElementById('communityFilter');
+  const nodes = rawData.birlesik.nodes;
+
+  const communities = new Set();
+  nodes
+    .slice()
+    .sort((a, b) => a.label.localeCompare(b.label, 'tr'))
+    .forEach(n => {
+      const opt = document.createElement('option');
+      opt.value = n.label;
+      datalist.appendChild(opt);
+      if (n.topluluk !== undefined) communities.add(n.topluluk);
+    });
+
+  Array.from(communities).sort((a, b) => a - b).forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = String(c);
+    opt.textContent = `Topluluk ${c}`;
+    commSelect.appendChild(opt);
+  });
+}
+
+function renderTriads() {
+  const container = document.getElementById('triadStats');
+  container.innerHTML = '';
+  (rawData.ozet.triads || []).forEach(t => {
+    const div = document.createElement('div');
+    div.className = 'triad-item';
+    div.innerHTML = `<span><strong>${t.uclu}</strong> (${t.denge})</span><strong>${t.sayi}</strong>`;
+    container.appendChild(div);
+  });
+}
+
+function renderGlobalAndTop10() {
+  const gContainer = document.getElementById('globalStats');
+  gContainer.innerHTML = '';
+  const duetGlobal = (rawData.ozet.global || [])[0];
+  if (duetGlobal) {
+    const items = [
+      ['Yoğunluk', duetGlobal.yogunluk],
+      ['Dev Bileşen', `${duetGlobal.dev_bilesen} / ${duetGlobal.dugum}`],
+      ['Çap (Diameter)', duetGlobal.cap_dev_bilesen],
+      ['Ort. Yol Uzunluğu', duetGlobal.ort_yol_dev_bilesen],
+      ['Ort. Kümelenme', duetGlobal.ort_kumelenme],
+      ['Ort. Derece', duetGlobal.ort_derece]
+    ];
+    items.forEach(([k, v]) => {
+      const div = document.createElement('div');
+      div.className = 'triad-item';
+      div.innerHTML = `<span>${k}</span><strong>${v}</strong>`;
+      gContainer.appendChild(div);
+    });
+  }
+
+  const topList = document.getElementById('topPageRank');
+  topList.innerHTML = '';
+  const sorted = rawData.birlesik.nodes
+    .slice()
+    .sort((a, b) => (b.pagerank || 0) - (a.pagerank || 0))
+    .slice(0, 10);
+
+  sorted.forEach((n, idx) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${idx + 1}. ${n.label}</span><strong>${(n.pagerank || 0).toFixed(4)}</strong>`;
+    li.onclick = () => {
+      selectArtist(n.id);
+      const node = cy.getElementById(n.id);
+      if (node && !node.empty()) cy.animate({ center: { eles: node }, zoom: 1.8, duration: 350 });
+    };
+    topList.appendChild(li);
+  });
+}
+
+function buildGraph(netKey) {
+  const net = rawData[netKey];
+  const elements = [];
+
+  net.nodes.forEach(n => {
+    const commColor = COMMUNITY_COLORS[(n.topluluk || 0) % COMMUNITY_COLORS.length];
+    elements.push({
+      group: 'nodes',
+      data: {
+        ...n,
+        nodeColor: n.tur === 'pop' ? '#f472b6' : commColor,
+        nodeSize: Math.max(14, Math.min(48, (n.size || 10) * 1.4))
+      },
+      position: { x: n.x || 0, y: n.y || 0 }
+    });
+  });
+
+  net.edges.forEach(e => {
+    const sign = String(e.sign ?? (netKey === 'diss' ? '-1' : '1'));
+    elements.push({
+      group: 'edges',
+      data: {
+        ...e,
+        sign,
+        edgeColor: sign === '-1' ? '#ef4444' : '#22c55e'
+      }
+    });
+  });
+
+  if (cy) cy.destroy();
+
+  cy = cytoscape({
+    container: document.getElementById('cy'),
+    elements,
+    style: [
+      {
+        selector: 'node',
+        style: {
+          'background-color': 'data(nodeColor)',
+          'width': 'data(nodeSize)',
+          'height': 'data(nodeSize)',
+          'label': 'data(label)',
+          'color': '#e2e8f0',
+          'font-size': '10px',
+          'text-valign': 'bottom',
+          'text-margin-y': 4,
+          'text-outline-color': '#0b0f19',
+          'text-outline-width': 2,
+          'border-width': 1.5,
+          'border-color': '#0b0f19'
+        }
+      },
+      {
+        selector: 'node:selected',
+        style: {
+          'border-width': 3,
+          'border-color': '#fbbf24',
+          'font-size': '13px',
+          'font-weight': 'bold'
+        }
+      },
+      {
+        selector: 'edge',
+        style: {
+          'width': 'mapData(weight, 1, 10, 1.2, 4.5)',
+          'line-color': 'data(edgeColor)',
+          'target-arrow-color': 'data(edgeColor)',
+          'target-arrow-shape': netKey === 'duet' ? 'none' : 'triangle',
+          'curve-style': 'bezier',
+          'opacity': 0.55
+        }
+      },
+      {
+        selector: 'edge[sign = "-1"]',
+        style: {
+          'width': 2.5,
+          'opacity': 0.9,
+          'line-style': 'dashed'
+        }
+      },
+      {
+        selector: '.hidden-el',
+        style: { 'display': 'none' }
+      }
+    ],
+    layout: { name: currentLayout, fit: true, padding: 30 }
+  });
+
+  cy.on('tap', 'node', evt => {
+    selectArtist(evt.target.id());
+  });
+
+  cy.on('tap', evt => {
+    if (evt.target === cy) {
+      selectedNodeId = null;
+      document.getElementById('inspectorBody').classList.add('hidden');
+      document.getElementById('inspectorEmpty').classList.remove('hidden');
+      if (document.getElementById('egoMode').value !== 'off') {
+        document.getElementById('egoMode').value = 'off';
+        applyFilters();
+      }
+    }
+  });
+
+  applyFilters();
+}
+
+function selectArtist(id) {
+  selectedNodeId = id;
+  const node = cy.getElementById(id);
+  if (!node || node.empty()) return;
+
+  cy.nodes().unselect();
+  node.select();
+
+  const d = node.data();
+  document.getElementById('inspectorEmpty').classList.add('hidden');
+  document.getElementById('inspectorBody').classList.remove('hidden');
+
+  document.getElementById('insName').textContent = d.label;
+  document.getElementById('insGenre').textContent = d.tur || '-';
+  document.getElementById('insDegree').textContent = d.derece ?? '-';
+  document.getElementById('insPageRank').textContent = d.pagerank !== undefined ? d.pagerank.toFixed(4) : '-';
+  document.getElementById('insComm').textContent = d.topluluk !== undefined ? `T-${d.topluluk}` : '-';
+  document.getElementById('insNet').textContent = d.net_derece ?? '-';
+  document.getElementById('insDissOut').textContent = d.diss_out ?? 0;
+  document.getElementById('insDissIn').textContent = d.diss_in ?? 0;
+  document.getElementById('insBetw').textContent = d.arasindalik !== undefined ? d.arasindalik.toFixed(4) : '-';
+  document.getElementById('insClust').textContent = d.kumelenme !== undefined ? d.kumelenme.toFixed(3) : '-';
+
+  const neighbors = node.connectedEdges().filter(e => !e.hasClass('hidden-el'));
+  const list = document.getElementById('insNeighbors');
+  list.innerHTML = '';
+  const seen = new Set();
+
+  neighbors.forEach(e => {
+    const other = e.source().id() === id ? e.target() : e.source();
+    const key = `${other.id()}-${e.data('sign')}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+
+    const li = document.createElement('li');
+    const isDiss = e.data('sign') === '-1';
+    li.innerHTML = `<span>${other.data('label')}</span><span class="${isDiss ? 'neg-text' : 'pos-text'}">${isDiss ? 'Diss (−)' : 'Düet (+)'}</span>`;
+    li.onclick = () => {
+      selectArtist(other.id());
+      cy.animate({ center: { eles: other }, duration: 300 });
+    };
+    list.appendChild(li);
+  });
+
+  document.getElementById('insNeighborCount').textContent = seen.size;
+  if (document.getElementById('egoMode').value !== 'off') applyFilters();
+}
+
+function applyFilters() {
+  if (!cy) return;
+  const genre = document.getElementById('genreFilter').value;
+  const comm = document.getElementById('communityFilter').value;
+  const edgeSign = document.getElementById('edgeSignFilter').value;
+  const minDeg = parseInt(document.getElementById('minDegree').value, 10);
+  const egoMode = document.getElementById('egoMode').value;
+  const hideIso = document.getElementById('hideIsolated').checked;
+
+  let egoSet = null;
+  if (egoMode !== 'off' && selectedNodeId) {
+    const root = cy.getElementById(selectedNodeId);
+    if (!root.empty()) {
+      egoSet = root.closedNeighborhood();
+      if (egoMode === '2') egoSet = egoSet.closedNeighborhood();
+    }
+  }
+
+  cy.batch(() => {
+    cy.nodes().forEach(n => {
+      const d = n.data();
+      let show = true;
+      if (genre !== 'all' && d.tur !== genre) show = false;
+      if (comm !== 'all' && String(d.topluluk) !== comm) show = false;
+      if ((d.derece ?? 0) < minDeg) show = false;
+      if (egoSet && !egoSet.contains(n)) show = false;
+      n.toggleClass('hidden-el', !show);
+    });
+
+    cy.edges().forEach(e => {
+      const srcVis = !e.source().hasClass('hidden-el');
+      const tgtVis = !e.target().hasClass('hidden-el');
+      let show = srcVis && tgtVis;
+      if (edgeSign !== 'all' && String(e.data('sign')) !== edgeSign) show = false;
+      e.toggleClass('hidden-el', !show);
+    });
+
+    if (hideIso) {
+      cy.nodes().forEach(n => {
+        if (!n.hasClass('hidden-el')) {
+          const visEdges = n.connectedEdges().filter(e => !e.hasClass('hidden-el'));
+          if (visEdges.length === 0) n.addClass('hidden-el');
+        }
+      });
+    }
+  });
+
+  const visN = cy.nodes().filter(n => !n.hasClass('hidden-el')).length;
+  const visE = cy.edges().filter(e => !e.hasClass('hidden-el'));
+  const posE = visE.filter(e => e.data('sign') !== '-1').length;
+  const negE = visE.filter(e => e.data('sign') === '-1').length;
+
+  document.getElementById('visNodes').textContent = visN;
+  document.getElementById('visEdges').textContent = visE.length;
+  document.getElementById('visPos').textContent = posE;
+  document.getElementById('visNeg').textContent = negE;
+}
+
+function bindEvents() {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentNetwork = btn.dataset.network;
+      buildGraph(currentNetwork);
+    });
+  });
+
+  document.querySelectorAll('.btn-layout').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.btn-layout').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentLayout = btn.dataset.layout;
+      if (currentLayout === 'preset') {
+        buildGraph(currentNetwork);
+      } else {
+        cy.layout({ name: currentLayout, animate: true, padding: 30 }).run();
+      }
+    });
+  });
+
+  ['genreFilter', 'communityFilter', 'edgeSignFilter', 'egoMode', 'hideIsolated'].forEach(id => {
+    document.getElementById(id).addEventListener('change', applyFilters);
+  });
+
+  document.getElementById('minDegree').addEventListener('input', e => {
+    document.getElementById('minDegreeVal').textContent = e.target.value;
+    applyFilters();
+  });
+
+  document.getElementById('artistSearch').addEventListener('change', e => {
+    const val = e.target.value.trim();
+    if (!val) return;
+    const match = cy.nodes().filter(n => n.data('label').toLowerCase() === val.toLowerCase());
+    if (!match.empty()) {
+      selectArtist(match[0].id());
+      cy.animate({ center: { eles: match[0] }, zoom: 1.8, duration: 400 });
+    }
+  });
+
+  document.getElementById('isolateEgoBtn').addEventListener('click', () => {
+    document.getElementById('egoMode').value = '1';
+    applyFilters();
+    cy.fit(cy.nodes().filter(n => !n.hasClass('hidden-el')), 40);
+  });
+
+  document.getElementById('clearFocusBtn').addEventListener('click', () => {
+    document.getElementById('artistSearch').value = '';
+    document.getElementById('genreFilter').value = 'all';
+    document.getElementById('communityFilter').value = 'all';
+    document.getElementById('edgeSignFilter').value = 'all';
+    document.getElementById('minDegree').value = 0;
+    document.getElementById('minDegreeVal').textContent = '0';
+    document.getElementById('egoMode').value = 'off';
+    document.getElementById('hideIsolated').checked = false;
+    selectedNodeId = null;
+    cy.nodes().unselect();
+    applyFilters();
+    cy.fit(undefined, 30);
+  });
+
+  document.getElementById('zoomInBtn').onclick = () => cy.zoom(cy.zoom() * 1.25);
+  document.getElementById('zoomOutBtn').onclick = () => cy.zoom(cy.zoom() * 0.8);
+  document.getElementById('fitBtn').onclick = () => cy.fit(undefined, 30);
+}
+
+init();
