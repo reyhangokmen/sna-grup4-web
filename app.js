@@ -3,6 +3,7 @@ let cy = null;
 let currentNetwork = 'birlesik';
 let currentLayout = 'preset';
 let selectedNodeId = null;
+let suggestions = null;
 
 const COMMUNITY_COLORS = [
   '#38bdf8', '#f472b6', '#a78bfa', '#34d399',
@@ -12,6 +13,8 @@ const COMMUNITY_COLORS = [
 async function init() {
   const res = await fetch('data.json');
   rawData = await res.json();
+  // Oneri dosyasi yuklenemezse ag yine de calissin
+  suggestions = await fetch('oneriler.json').then(r => (r.ok ? r.json() : null)).catch(() => null);
 
   populateSearchAndCommunities();
   renderTriads();
@@ -191,6 +194,7 @@ function buildGraph(netKey) {
   cy.on('tap', evt => {
     if (evt.target === cy) {
       selectedNodeId = null;
+      document.getElementById('suggestCard').classList.add('hidden');
       document.getElementById('inspectorBody').classList.add('hidden');
       document.getElementById('inspectorEmpty').classList.remove('hidden');
       if (document.getElementById('egoMode').value !== 'off') {
@@ -203,6 +207,50 @@ function buildGraph(netKey) {
   applyFilters();
 }
 
+function renderSuggestions(id) {
+  const card = document.getElementById('suggestCard');
+  const data = suggestions && suggestions.sanatcilar[id];
+  card.classList.toggle('hidden', !data);
+  if (!data) return;
+
+  document.getElementById('sugName').textContent = id;
+  fillSuggestList('sugDuet', data.duet, x => ({
+    detail: `${x.ortak} ortak düet arkadaşı${x.diss ? ' · aralarında diss var' : ''}`,
+    score: x.puan.toFixed(2)
+  }), 'Yeterli ortak düet arkadaşı yok; öneri üretilemiyor.');
+  fillSuggestList('sugDiss', data.diss, x => ({
+    detail: x.cevap ? 'Ona diss atmış, henüz karşılık yok' : `Diss ilişkisindeki ${x.uzerinden.join(', ')} ile düeti var (zayıf işaret)`,
+    score: ''
+  }), 'Ağda bu sanatçıya ait yeterli diss kaydı yok; tahmin üretilemiyor.');
+
+  const t = suggestions.diss_sinama;
+  document.getElementById('sugNote').textContent =
+    `Düet: Adamic-Adar puanı. Diss: karşılıklılık ve denge teorisi; ${t.toplam} diss kaydının ${t.bulunan} tanesi ` +
+    'gizlendiğinde ilk 10 sırada geri bulundu. Bu sıralamalar ağ yapısından çıkar, kesin tahmin ya da gerçek bir niyet bilgisi değildir.';
+}
+
+function fillSuggestList(listId, items, describe, emptyText) {
+  const list = document.getElementById(listId);
+  list.innerHTML = '';
+  if (!items.length) {
+    const li = document.createElement('li');
+    li.className = 'suggest-empty';
+    li.textContent = emptyText;
+    list.appendChild(li);
+    return;
+  }
+  items.forEach((x, i) => {
+    const { detail, score } = describe(x);
+    const li = document.createElement('li');
+    li.innerHTML = `<span><strong>${i + 1}. ${x.ad}</strong><small>${detail}</small></span><span>${score}</span>`;
+    li.onclick = () => {
+      selectArtist(x.ad);
+      cy.animate({ center: { eles: cy.getElementById(x.ad) }, duration: 300 });
+    };
+    list.appendChild(li);
+  });
+}
+
 function selectArtist(id) {
   selectedNodeId = id;
   const node = cy.getElementById(id);
@@ -210,6 +258,7 @@ function selectArtist(id) {
 
   cy.nodes().unselect();
   node.select();
+  renderSuggestions(id);
 
   const d = node.data();
   document.getElementById('inspectorEmpty').classList.add('hidden');
@@ -344,7 +393,8 @@ function bindEvents() {
   document.getElementById('artistSearch').addEventListener('change', e => {
     const val = e.target.value.trim();
     if (!val) return;
-    const match = cy.nodes().filter(n => n.data('label').toLowerCase() === val.toLowerCase());
+    const norm = s => s.toLocaleLowerCase('tr');
+    const match = cy.nodes().filter(n => norm(n.data('label')) === norm(val));
     if (!match.empty()) {
       selectArtist(match[0].id());
       cy.animate({ center: { eles: match[0] }, zoom: 1.8, duration: 400 });
@@ -367,6 +417,7 @@ function bindEvents() {
     document.getElementById('egoMode').value = 'off';
     document.getElementById('hideIsolated').checked = false;
     selectedNodeId = null;
+    document.getElementById('suggestCard').classList.add('hidden');
     cy.nodes().unselect();
     applyFilters();
     cy.fit(undefined, 30);

@@ -429,3 +429,12 @@ body {
     overflow-y: visible;
   }
 }
+
+/* Arama sonucu onerileri */
+#suggestCard h4 { margin: 10px 0 6px; font-size: 13px; }
+.suggest-list { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.suggest-list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; background: var(--surface-2); border-radius: 6px; font-size: 12px; cursor: pointer; }
+.suggest-list li:hover { outline: 1px solid var(--accent); }
+.suggest-list small { display: block; color: var(--muted); font-size: 11px; }
+.suggest-list li.suggest-empty { color: var(--muted); cursor: default; outline: none; }
+.suggest-note { margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }

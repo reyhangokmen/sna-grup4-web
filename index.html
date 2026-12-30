@@ -125,6 +125,15 @@
 
       <!-- Right Sidebar: Node Inspector & Triad Summary -->
       <aside class="sidebar right-panel">
+        <section class="panel-card hidden" id="suggestCard">
+          <h2>Algoritmanın Önerileri: <span id="sugName"></span></h2>
+          <h4 class="pos-text">Düet yapabileceği sanatçılar</h4>
+          <ol id="sugDuet" class="suggest-list"></ol>
+          <h4 class="neg-text">Diss atabileceği sanatçılar</h4>
+          <ol id="sugDiss" class="suggest-list"></ol>
+          <p class="suggest-note" id="sugNote"></p>
+        </section>
+
         <section class="panel-card" id="inspectorCard">
           <h2>Sanatçı Detayı</h2>
           <div id="inspectorEmpty" class="empty-state">
