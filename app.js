@@ -108,7 +108,8 @@ function buildGraph(netKey) {
         nodeColor: n.tur === 'pop' ? '#f472b6' : commColor,
         nodeSize: Math.max(14, Math.min(48, (n.size || 10) * 1.4))
       },
-      position: { x: n.x || 0, y: n.y || 0 }
+      // Gephi koordinatlari cok genis: sikistirmazsak dugumler gorunmeyecek kadar kuculuyor
+      position: { x: (n.x || 0) * 0.25, y: (n.y || 0) * 0.25 }
     });
   });
 
