@@ -431,6 +431,10 @@ body {
 }
 
 /* Arama sonucu onerileri */
+.demo-input { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; font: inherit; }
+#hubStats { margin-top: 10px; }
+#hubStats.hidden { display: none; }
+
 #suggestCard h4 { margin: 10px 0 6px; font-size: 13px; }
 .suggest-list { list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .suggest-list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; background: var(--surface-2); border-radius: 6px; font-size: 12px; cursor: pointer; }

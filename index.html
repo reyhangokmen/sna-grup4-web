@@ -40,6 +40,27 @@
       <!-- Left Sidebar: Alt Ayırma Yöntemleri -->
       <aside class="sidebar left-panel">
         <section class="panel-card">
+          <h2>En Kısa Yol</h2>
+          <div class="control-group">
+            <label for="pathFrom">Birinci sanatçı</label>
+            <input type="text" id="pathFrom" class="demo-input" list="artistList" placeholder="örn. Ceza" />
+          </div>
+          <div class="control-group">
+            <label for="pathTo">İkinci sanatçı</label>
+            <input type="text" id="pathTo" class="demo-input" list="artistList" placeholder="örn. Mustafa Sandal" />
+          </div>
+          <button id="pathBtn" class="btn-primary full-width">Yolu Göster</button>
+          <p class="suggest-note" id="pathResult">Yol yalnız düet bağlantıları üzerinden hesaplanır.</p>
+        </section>
+
+        <section class="panel-card">
+          <h2>Anıl Piyancı Olmasaydı?</h2>
+          <button id="removeHubBtn" class="btn-primary full-width">Anıl Piyancı’yı Ağdan Çıkar</button>
+          <div id="hubStats" class="triad-list hidden"></div>
+          <p class="suggest-note">Ağın en merkezi ismi çıkarılınca düet ağı yeniden hesaplanır.</p>
+        </section>
+
+        <section class="panel-card">
           <h2>Alt Ayırma Yöntemleri</h2>
 
           <div class="control-group">

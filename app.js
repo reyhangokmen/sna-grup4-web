@@ -4,6 +4,8 @@ let currentNetwork = 'birlesik';
 let currentLayout = 'preset';
 let selectedNodeId = null;
 let suggestions = null;
+let hubRemoved = false;
+const HUB = 'Anıl Piyancı';
 
 const COMMUNITY_COLORS = [
   '#38bdf8', '#f472b6', '#a78bfa', '#34d399',
@@ -179,6 +181,15 @@ function buildGraph(netKey) {
           'line-style': 'dashed'
         }
       },
+      { selector: '.dim', style: { 'opacity': 0.08 } },
+      {
+        selector: 'node.path',
+        style: { 'opacity': 1, 'border-width': 4, 'border-color': '#fbbf24', 'font-size': '14px', 'font-weight': 'bold' }
+      },
+      {
+        selector: 'edge.path',
+        style: { 'opacity': 1, 'width': 6, 'line-color': '#fbbf24', 'target-arrow-color': '#fbbf24', 'line-style': 'solid' }
+      },
       {
         selector: '.hidden-el',
         style: { 'display': 'none' }
@@ -326,6 +337,7 @@ function applyFilters() {
       if (comm !== 'all' && String(d.topluluk) !== comm) show = false;
       if ((d.derece ?? 0) < minDeg) show = false;
       if (egoSet && !egoSet.contains(n)) show = false;
+      if (hubRemoved && n.id() === HUB) show = false;
       n.toggleClass('hidden-el', !show);
     });
 
@@ -358,7 +370,124 @@ function applyFilters() {
   document.getElementById('visNeg').textContent = negE;
 }
 
+function duetAdjacency(without) {
+  const adj = new Map();
+  rawData.duet.nodes.forEach(n => { if (n.id !== without) adj.set(n.id, new Set()); });
+  rawData.duet.edges.forEach(e => {
+    if (adj.has(e.source) && adj.has(e.target)) {
+      adj.get(e.source).add(e.target);
+      adj.get(e.target).add(e.source);
+    }
+  });
+  return adj;
+}
+
+// Genislik oncelikli arama: baslangictan ulasilan her sanatcinin bir onceki duragi
+function bfs(adj, start) {
+  const prev = new Map([[start, null]]);
+  const queue = [start];
+  for (let i = 0; i < queue.length; i++) {
+    adj.get(queue[i]).forEach(next => {
+      if (!prev.has(next)) { prev.set(next, queue[i]); queue.push(next); }
+    });
+  }
+  return prev;
+}
+
+function networkStats(without) {
+  const adj = duetAdjacency(without);
+  let edges = 0, isolated = 0, parts = 0, giant = [];
+  const seen = new Set();
+  adj.forEach((nbrs, id) => {
+    edges += nbrs.size;
+    if (!nbrs.size) isolated++;
+    if (seen.has(id)) return;
+    const comp = [...bfs(adj, id).keys()];
+    comp.forEach(x => seen.add(x));
+    parts++;
+    if (comp.length > giant.length) giant = comp;
+  });
+  let total = 0, pairs = 0;
+  giant.forEach(start => {
+    const prev = bfs(adj, start);
+    prev.forEach((_, end) => {
+      for (let x = end; x !== start; x = prev.get(x)) total++;
+      if (end !== start) pairs++;
+    });
+  });
+  return { edges: edges / 2, parts, isolated, giant: giant.length, avg: total / pairs };
+}
+
+function clearPath() {
+  cy.elements().removeClass('dim path');
+}
+
+function showPath() {
+  const result = document.getElementById('pathResult');
+  const norm = s => s.trim().toLocaleLowerCase('tr');
+  const find = input => rawData.duet.nodes.find(n => norm(n.label) === norm(document.getElementById(input).value));
+  const a = find('pathFrom'), b = find('pathTo');
+  clearPath();
+  if (!a || !b || a.id === b.id) {
+    result.textContent = 'Listeden iki farklı sanatçı seçin.';
+    return;
+  }
+  const without = hubRemoved ? HUB : null;
+  const adj = duetAdjacency(without);
+  const prev = adj.has(a.id) ? bfs(adj, a.id) : new Map();
+  if (!adj.has(b.id) || !prev.has(b.id)) {
+    result.textContent = `${a.label} ile ${b.label} arasında düet bağlantıları üzerinden yol yok.`;
+    return;
+  }
+  const path = [];
+  for (let x = b.id; x !== null; x = prev.get(x)) path.unshift(x);
+  result.textContent = `${path.length - 1} adım: ${path.join(' → ')}`;
+
+  // Gizlenmis dugum kalmasin diye filtreleri sifirla
+  if (currentNetwork === 'diss') document.querySelector('.tab-btn[data-network="birlesik"]').click();
+  ['genreFilter', 'communityFilter', 'edgeSignFilter'].forEach(id => { document.getElementById(id).value = 'all'; });
+  document.getElementById('egoMode').value = 'off';
+  document.getElementById('minDegree').value = 0;
+  document.getElementById('minDegreeVal').textContent = '0';
+  document.getElementById('hideIsolated').checked = false;
+  applyFilters();
+
+  cy.elements().addClass('dim');
+  let shown = cy.collection();
+  path.forEach((id, i) => {
+    let step = cy.getElementById(id);
+    if (i) step = step.union(cy.getElementById(path[i - 1]).edgesWith(cy.getElementById(id)).filter('[sign != "-1"]'));
+    shown = shown.union(step);
+  });
+  shown.removeClass('dim').addClass('path');
+  cy.animate({ fit: { eles: shown, padding: 80 }, duration: 500 });
+}
+
+function toggleHub() {
+  hubRemoved = !hubRemoved;
+  clearPath();
+  document.getElementById('pathResult').textContent = 'Yol yalnız düet bağlantıları üzerinden hesaplanır.';
+  document.getElementById('removeHubBtn').textContent = hubRemoved ? 'Anıl Piyancı’yı Geri Ekle' : 'Anıl Piyancı’yı Ağdan Çıkar';
+  const box = document.getElementById('hubStats');
+  box.classList.toggle('hidden', !hubRemoved);
+  if (hubRemoved) {
+    const before = networkStats(null), after = networkStats(HUB);
+    const rows = [
+      ['Düet bağlantısı', before.edges, after.edges],
+      ['En büyük bileşen', before.giant, after.giant],
+      ['Bileşen sayısı', before.parts, after.parts],
+      ['Yalnız sanatçı', before.isolated, after.isolated],
+      ['Ort. yol uzunluğu', before.avg.toFixed(2), after.avg.toFixed(2)]
+    ];
+    box.innerHTML = rows.map(([k, x, y]) => `<div class="triad-item"><span>${k}</span><strong>${x} → ${y}</strong></div>`).join('');
+  }
+  applyFilters();
+}
+
 function bindEvents() {
+  document.getElementById('pathBtn').addEventListener('click', showPath);
+  document.getElementById('removeHubBtn').addEventListener('click', toggleHub);
+
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -419,6 +548,11 @@ function bindEvents() {
     selectedNodeId = null;
     document.getElementById('suggestCard').classList.add('hidden');
     cy.nodes().unselect();
+    if (hubRemoved) toggleHub();
+    clearPath();
+    document.getElementById('pathFrom').value = '';
+    document.getElementById('pathTo').value = '';
+    document.getElementById('pathResult').textContent = 'Yol yalnız düet bağlantıları üzerinden hesaplanır.';
     applyFilters();
     cy.fit(undefined, 30);
   });
